@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { getMainUser, getWorkspace, saveWorkspace } from "@/lib/store";
 import { processIncomingWhatsAppMessage } from "@/lib/whatsapp-ai";
+import { getAuthoritativeAutoReplySetting } from "@/lib/whatsapp-settings";
 
 export async function GET(req: NextRequest) {
   const mode = req.nextUrl.searchParams.get("hub.mode");
@@ -75,7 +76,8 @@ export async function POST(req: NextRequest) {
   if (!ws.processedWebhookIds) ws.processedWebhookIds = [];
   if (!ws.whatsappMessages) ws.whatsappMessages = [];
   if (!ws.whatsappConversations) ws.whatsappConversations = [];
-  const globalAutoReply = ws.whatsappGlobalAutoReply ?? true;
+  const authSetting = await getAuthoritativeAutoReplySetting(mainUser.id);
+  const globalAutoReply = authSetting.autoReplyEnabled;
   const inboundToProcess: Array<{
     phoneNumber: string;
     customerName: string;

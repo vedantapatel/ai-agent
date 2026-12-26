@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   MessageCircle,
   Search,
@@ -22,7 +22,14 @@ export default function WhatsAppInboxPage() {
   const [conversations, setConversations] = useState<WhatsAppConversationRecord[]>([]);
   const [messages, setMessages] = useState<WhatsAppMessageRecord[]>([]);
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
-  const [globalAutoReply, setGlobalAutoReply] = useState(true);
+  const [globalAutoReply, setGlobalAutoReply] = useState<boolean | null>(null);
+  const [autoReplyMeta, setAutoReplyMeta] = useState<{
+    updatedBy: string;
+    updatedAt: string;
+    settingVersion: number;
+  } | null>(null);
+  const [togglingAutoReply, setTogglingAutoReply] = useState(false);
+  const settingVersionRef = useRef(0);
   const [processingLogs, setProcessingLogs] = useState<WhatsAppProcessingLogRecord[]>([]);
   const [connection, setConnection] = useState<{
     connected: boolean;
@@ -46,7 +53,14 @@ export default function WhatsAppInboxPage() {
       setConversations(data.conversations || []);
       setMessages(data.messages || []);
       setCustomers(data.customers || []);
-      setGlobalAutoReply(data.globalAutoReply ?? true);
+      const incomingVersion = Number(data.autoReplyMeta?.settingVersion || 0);
+      if (!togglingAutoReply && incomingVersion >= settingVersionRef.current) {
+        settingVersionRef.current = incomingVersion;
+        setGlobalAutoReply(Boolean(data.globalAutoReply));
+        if (data.autoReplyMeta) {
+          setAutoReplyMeta(data.autoReplyMeta);
+        }
+      }
       setProcessingLogs(data.processingLogs || []);
       setConnection(data.connection || null);
       if (!activePhone && data.conversations?.length > 0) {
@@ -62,14 +76,29 @@ export default function WhatsAppInboxPage() {
   }, [loadInbox]);
 
   const toggleGlobalAutoReply = async () => {
+    if (togglingAutoReply || globalAutoReply === null) return;
     const next = !globalAutoReply;
-    setGlobalAutoReply(next);
-    await fetch("/api/whatsapp/inbox", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ globalAutoReply: next }),
-    });
-    await loadInbox();
+    setTogglingAutoReply(true);
+    setSendError("");
+    try {
+      const res = await fetch("/api/whatsapp/inbox", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ globalAutoReply: next }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSendError(data.error || "Failed to update Auto-Reply setting.");
+        return;
+      }
+      if (data.autoReplyMeta) {
+        settingVersionRef.current = Number(data.autoReplyMeta.settingVersion || 0);
+        setAutoReplyMeta(data.autoReplyMeta);
+      }
+      setGlobalAutoReply(Boolean(data.globalAutoReply));
+    } finally {
+      setTogglingAutoReply(false);
+    }
   };
 
   const activeConv = conversations.find((c) => c.phoneNumber === activePhone);
@@ -141,18 +170,30 @@ export default function WhatsAppInboxPage() {
               ? `Meta WhatsApp Connected: ${connection.verifiedName || "Verified"} (${connection.displayPhoneNumber || ""})`
               : `WhatsApp Cloud API Disconnected: ${connection.error}`}
           </span>
-          <button
-            type="button"
-            onClick={toggleGlobalAutoReply}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg font-semibold border transition ${
-              globalAutoReply
-                ? "bg-emerald-600 text-white border-emerald-600"
-                : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700"
-            }`}
-          >
-            <Bot size={13} />
-            Global AI Auto-Reply: {globalAutoReply ? "ON" : "OFF"}
-          </button>
+          <div className="flex items-center gap-3">
+            {autoReplyMeta && (
+              <span className="hidden md:inline text-[11px] opacity-80">
+                Updated by {autoReplyMeta.updatedBy} (v{autoReplyMeta.settingVersion})
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={togglingAutoReply || globalAutoReply === null}
+              onClick={toggleGlobalAutoReply}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg font-semibold border transition disabled:opacity-60 ${
+                globalAutoReply
+                  ? "bg-emerald-600 text-white border-emerald-600"
+                  : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700"
+              }`}
+            >
+              <Bot size={13} />
+              {togglingAutoReply
+                ? "Saving..."
+                : globalAutoReply === null
+                ? "Loading..."
+                : `Global AI Auto-Reply: ${globalAutoReply ? "ON" : "OFF"}`}
+            </button>
+          </div>
         </div>
       )}
 

@@ -3,6 +3,7 @@ import { runAgentQuery } from "./gemini";
 import { getWorkspace, saveWorkspace } from "./store";
 import { ChatMessage, WhatsAppAiStage } from "./types";
 import { send_whatsapp_message } from "./whatsapp";
+import { getAuthoritativeAutoReplySetting } from "./whatsapp-settings";
 
 function sanitizeError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err || "Unknown error");
@@ -76,12 +77,12 @@ export async function processIncomingWhatsAppMessage({
       return { ok: true, status: "duplicate_skipped" };
     }
 
-    const globalAutoReply = ws.whatsappGlobalAutoReply ?? true;
+    const initialSetting = await getAuthoritativeAutoReplySetting(userId);
     const conv = (ws.whatsappConversations || []).find(
       (c) => c.phoneNumber === phoneNumber
     );
 
-    if (!globalAutoReply) {
+    if (!initialSetting.autoReplyEnabled) {
       appendProcessingLog(
         userId,
         metaMessageId,
@@ -236,6 +237,28 @@ export async function processIncomingWhatsAppMessage({
       "ai_response_generated",
       `Generated ${replyText.length} char reply.`
     );
+
+    // Re-check authoritative setting and conversation mode immediately before sending
+    const finalSetting = await getAuthoritativeAutoReplySetting(userId);
+    const latestWs = getWorkspace(userId);
+    const latestConv = (latestWs.whatsappConversations || []).find(
+      (c) => c.phoneNumber === phoneNumber
+    );
+    if (
+      !finalSetting.autoReplyEnabled ||
+      finalSetting.settingVersion !== initialSetting.settingVersion ||
+      latestConv?.humanHandoff ||
+      (latestConv && !latestConv.aiEnabled)
+    ) {
+      appendProcessingLog(
+        userId,
+        metaMessageId,
+        phoneNumber,
+        "skipped",
+        "Aborted send: Auto-Reply was disabled or switched to Human Mode while Gemini was processing."
+      );
+      return { ok: true, status: "aborted_by_setting_change" };
+    }
 
     appendProcessingLog(
       userId,

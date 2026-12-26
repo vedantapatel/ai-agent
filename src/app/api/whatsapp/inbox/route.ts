@@ -3,6 +3,10 @@ import { z } from "zod";
 import { getCurrentUser, verifyCsrfOrigin } from "@/lib/auth";
 import { getWorkspace, saveWorkspace } from "@/lib/store";
 import { send_whatsapp_message, verifyWhatsAppConnection } from "@/lib/whatsapp";
+import {
+  getAuthoritativeAutoReplySetting,
+  setAuthoritativeAutoReplySetting,
+} from "@/lib/whatsapp-settings";
 
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
@@ -38,13 +42,17 @@ export async function GET(req: NextRequest) {
     );
   });
 
-  const connection = await verifyWhatsAppConnection();
+  const [connection, autoReplyMeta] = await Promise.all([
+    verifyWhatsAppConnection(),
+    getAuthoritativeAutoReplySetting(user.id),
+  ]);
 
   return NextResponse.json({
     conversations,
     messages: ws.whatsappMessages || [],
     customers: ws.customers || [],
-    globalAutoReply: ws.whatsappGlobalAutoReply ?? true,
+    globalAutoReply: autoReplyMeta.autoReplyEnabled,
+    autoReplyMeta,
     processingLogs: ws.whatsappProcessingLogs || [],
     connection,
   });
@@ -72,10 +80,16 @@ export async function PATCH(req: NextRequest) {
 
   const ws = getWorkspace(user.id);
   if (typeof parsed.data.globalAutoReply === "boolean") {
-    ws.whatsappGlobalAutoReply = parsed.data.globalAutoReply;
-    saveWorkspace(user.id, ws);
+    const updated = await setAuthoritativeAutoReplySetting({
+      organizationId: user.id,
+      enabled: parsed.data.globalAutoReply,
+      updatedBy: user.email || user.name || user.id,
+    });
     if (!parsed.data.phoneNumber) {
-      return NextResponse.json({ globalAutoReply: ws.whatsappGlobalAutoReply });
+      return NextResponse.json({
+        globalAutoReply: updated.autoReplyEnabled,
+        autoReplyMeta: updated,
+      });
     }
   }
   if (!parsed.data.phoneNumber) {
