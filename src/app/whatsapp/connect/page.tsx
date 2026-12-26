@@ -43,6 +43,7 @@ export default function WhatsAppConnectPage() {
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [connectionMode, setConnectionMode] = useState<"cloud_api" | "qr_linkage">("cloud_api");
 
   const metaAppId = process.env.NEXT_PUBLIC_META_APP_ID || "";
   const configId = process.env.NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID || "";
@@ -138,6 +139,41 @@ export default function WhatsAppConnectPage() {
       )}
 
       <div className="max-w-3xl space-y-5">
+        {/* Connection Mode Selector */}
+        <div className="rounded-2xl bg-white dark:bg-[#131622] border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
+          <h3 className="text-sm font-bold">Select WhatsApp Connection Mode</h3>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setConnectionMode("cloud_api")}
+              className={`p-4 rounded-xl border text-left transition ${
+                connectionMode === "cloud_api"
+                  ? "border-purple-600 bg-purple-50/70 dark:bg-purple-950/30"
+                  : "border-slate-200 dark:border-slate-800"
+              }`}
+            >
+              <div className="text-xs font-bold">1. Meta Cloud API Mode</div>
+              <div className="text-[11px] text-slate-500 mt-1">
+                Use direct Meta Graph API credentials (Access Token + Phone Number ID).
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setConnectionMode("qr_linkage")}
+              className={`p-4 rounded-xl border text-left transition ${
+                connectionMode === "qr_linkage"
+                  ? "border-purple-600 bg-purple-50/70 dark:bg-purple-950/30"
+                  : "border-slate-200 dark:border-slate-800"
+              }`}
+            >
+              <div className="text-xs font-bold">2. Official QR Linkage Mode</div>
+              <div className="text-[11px] text-slate-500 mt-1">
+                Link via Meta Embedded Signup & WhatsApp Business App Coexistence QR.
+              </div>
+            </button>
+          </div>
+        </div>
+
         <div className="rounded-2xl bg-white dark:bg-[#131622] border border-slate-200/80 dark:border-slate-800 p-6 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
@@ -207,7 +243,11 @@ export default function WhatsAppConnectPage() {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-white gradient-brand disabled:opacity-60"
             >
               <QrCode size={15} />
-              {status?.connected ? "Reconnect WhatsApp Business" : "Connect WhatsApp Business"}
+              {connectionMode === "qr_linkage"
+                ? "Open Official QR Onboarding"
+                : status?.connected
+                ? "Link / Reconnect via Official QR"
+                : "Connect WhatsApp Business (QR)"}
             </button>
 
             <button
