@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import Script from "next/script";
 import {
   CheckCircle2,
   AlertCircle,
@@ -11,23 +10,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-
-declare global {
-  interface Window {
-    FB?: {
-      init: (opts: {
-        appId: string;
-        autoLogAppEvents: boolean;
-        xfbml: boolean;
-        version: string;
-      }) => void;
-      login: (
-        cb: (res: { authResponse?: { code?: string } }) => void,
-        opts: Record<string, unknown>
-      ) => void;
-    };
-  }
-}
+import { FacebookSdkState, loadFacebookSdk } from "@/lib/facebook-sdk";
 
 export default function WhatsAppConnectPage() {
   const [status, setStatus] = useState<{
@@ -44,6 +27,8 @@ export default function WhatsAppConnectPage() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [connectionMode, setConnectionMode] = useState<"cloud_api" | "qr_linkage">("cloud_api");
+  const [sdkState, setSdkState] = useState<FacebookSdkState>("idle");
+  const [sdkError, setSdkError] = useState("");
 
   const metaAppId = process.env.NEXT_PUBLIC_META_APP_ID || "";
   const configId = process.env.NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID || "";
@@ -59,6 +44,36 @@ export default function WhatsAppConnectPage() {
     loadStatus();
   }, [loadStatus]);
 
+  useEffect(() => {
+    if (!metaAppId) {
+      setSdkState("error");
+      setSdkError("Missing NEXT_PUBLIC_META_APP_ID in environment.");
+      return;
+    }
+    if (!configId) {
+      setSdkState("error");
+      setSdkError("Missing NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID in environment.");
+      return;
+    }
+
+    let cancelled = false;
+    setSdkState("loading");
+    setSdkError("");
+    loadFacebookSdk(metaAppId)
+      .then(() => {
+        if (!cancelled) setSdkState("ready");
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setSdkState("error");
+          setSdkError(err instanceof Error ? err.message : "Failed to load Facebook SDK.");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [metaAppId, configId]);
+
   const handleConnect = () => {
     setActionError("");
     if (!metaAppId || !configId) {
@@ -67,8 +82,8 @@ export default function WhatsAppConnectPage() {
       );
       return;
     }
-    if (!window.FB) {
-      setActionError("Facebook SDK is still loading. Please try again in a moment.");
+    if (sdkState !== "ready" || !window.FB) {
+      setActionError(sdkError || "Facebook SDK is not ready yet.");
       return;
     }
 
@@ -123,20 +138,6 @@ export default function WhatsAppConnectPage() {
 
   return (
     <AppShell title="WhatsApp Business Connection">
-      {metaAppId && (
-        <Script
-          src="https://connect.facebook.net/en_US/sdk.js"
-          strategy="afterInteractive"
-          onLoad={() => {
-            window.FB?.init({
-              appId: metaAppId,
-              autoLogAppEvents: true,
-              xfbml: true,
-              version: "v22.0",
-            });
-          }}
-        />
-      )}
 
       <div className="max-w-3xl space-y-5">
         {/* Connection Mode Selector */}
@@ -194,9 +195,9 @@ export default function WhatsAppConnectPage() {
             </span>
           </div>
 
-          {actionError && (
+          {(actionError || sdkError) && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
-              {actionError}
+              {actionError || sdkError}
             </div>
           )}
 
@@ -238,12 +239,14 @@ export default function WhatsAppConnectPage() {
           <div className="flex flex-wrap gap-3 pt-2">
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || sdkState !== "ready"}
               onClick={handleConnect}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-white gradient-brand disabled:opacity-60"
             >
               <QrCode size={15} />
-              {connectionMode === "qr_linkage"
+              {sdkState === "loading"
+                ? "Loading Meta SDK..."
+                : connectionMode === "qr_linkage"
                 ? "Open Official QR Onboarding"
                 : status?.connected
                 ? "Link / Reconnect via Official QR"
