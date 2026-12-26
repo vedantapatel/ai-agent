@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node -e \"process.env.NODE_ENV='production';require('child_process').execFileSync(process.execPath,[require.resolve('next/dist/bin/next'),'build'],{stdio:'inherit',env:{...process.env,NODE_ENV:'production'}})\"",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit"
