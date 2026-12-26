@@ -88,41 +88,68 @@ export default function WhatsAppConnectPage() {
     }
 
     setBusy(true);
-    window.FB.login(
-      async (response) => {
-        const code = response?.authResponse?.code;
-        if (!code) {
-          setBusy(false);
-          setActionError("Meta Embedded Signup was cancelled or did not return an authorization code.");
-          return;
-        }
-        try {
-          const res = await fetch("/api/whatsapp/connect", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ code }),
-          });
-          const data = await res.json();
-          if (!res.ok) {
-            setActionError(data.error || "Failed to complete WhatsApp connection.");
-          } else {
-            await loadStatus();
-          }
-        } finally {
-          setBusy(false);
-        }
-      },
-      {
-        config_id: configId,
-        response_type: "code",
-        override_default_response_type: true,
-        extras: {
-          setup: {},
-          featureType: "whatsapp_business_app_onboarding",
-          sessionInfoVersion: "3",
-        },
+    let callbackFired = false;
+    const popupGuard = setTimeout(() => {
+      if (!callbackFired) {
+        setBusy(false);
+        setActionError(
+          "Meta popup did not respond. Please allow popups in your browser and ensure this domain is added to App Domains & Valid OAuth Redirect URIs in Meta App Settings."
+        );
       }
-    );
+    }, 15000);
+
+    try {
+      window.FB.login(
+        async (response) => {
+          callbackFired = true;
+          clearTimeout(popupGuard);
+          const code = response?.authResponse?.code;
+          if (!code) {
+            setBusy(false);
+            setActionError(
+              "Meta Embedded Signup was cancelled or did not return an authorization code."
+            );
+            return;
+          }
+          try {
+            const res = await fetch("/api/whatsapp/connect", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ code }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              setActionError(data.error || "Failed to complete WhatsApp connection.");
+            } else {
+              await loadStatus();
+            }
+          } catch (err) {
+            setActionError(
+              err instanceof Error ? err.message : "Network error while saving connection."
+            );
+          } finally {
+            setBusy(false);
+          }
+        },
+        {
+          config_id: configId,
+          response_type: "code",
+          override_default_response_type: true,
+          extras: {
+            setup: {},
+            featureType: "whatsapp_business_app_onboarding",
+            sessionInfoVersion: "3",
+          },
+        }
+      );
+    } catch (err) {
+      callbackFired = true;
+      clearTimeout(popupGuard);
+      setBusy(false);
+      setActionError(
+        err instanceof Error ? err.message : "Failed to open Meta Embedded Signup popup."
+      );
+    }
   };
 
   const handleDisconnect = async () => {
