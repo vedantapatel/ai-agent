@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-[#f8fafc] text-slate-900 antialiased dark:bg-[#0b0d14] dark:text-slate-100;
+  }
+}
+
+.gradient-brand {
+  background: linear-gradient(135deg, #7c3aed 0%, #6366f1 100%);
+}
+
+.gradient-brand-soft {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.08) 0%, rgba(99, 102, 241, 0.08) 100%);
+}
