@@ -200,6 +200,25 @@ export interface WhatsAppConversationRecord {
   lastMessagePreview: string;
 }
 
+export type WhatsAppAiStage =
+  | "message_received"
+  | "customer_identified"
+  | "gemini_processing"
+  | "ai_response_generated"
+  | "whatsapp_sending"
+  | "reply_sent"
+  | "processing_failed"
+  | "skipped";
+
+export interface WhatsAppProcessingLogRecord {
+  id: string;
+  metaMessageId: string;
+  phoneNumber: string;
+  stage: WhatsAppAiStage;
+  detail: string;
+  createdAt: string;
+}
+
 export interface KnowledgeDocumentRecord {
   id: string;
   title: string;

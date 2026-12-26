@@ -44,14 +44,17 @@ export async function GET(req: NextRequest) {
     conversations,
     messages: ws.whatsappMessages || [],
     customers: ws.customers || [],
+    globalAutoReply: ws.whatsappGlobalAutoReply ?? true,
+    processingLogs: ws.whatsappProcessingLogs || [],
     connection,
   });
 }
 
 const patchSchema = z.object({
-  phoneNumber: z.string().min(6),
+  phoneNumber: z.string().min(6).optional(),
   aiEnabled: z.boolean().optional(),
   humanHandoff: z.boolean().optional(),
+  globalAutoReply: z.boolean().optional(),
 });
 
 export async function PATCH(req: NextRequest) {
@@ -68,6 +71,16 @@ export async function PATCH(req: NextRequest) {
   }
 
   const ws = getWorkspace(user.id);
+  if (typeof parsed.data.globalAutoReply === "boolean") {
+    ws.whatsappGlobalAutoReply = parsed.data.globalAutoReply;
+    saveWorkspace(user.id, ws);
+    if (!parsed.data.phoneNumber) {
+      return NextResponse.json({ globalAutoReply: ws.whatsappGlobalAutoReply });
+    }
+  }
+  if (!parsed.data.phoneNumber) {
+    return NextResponse.json({ error: "phoneNumber required" }, { status: 400 });
+  }
   if (!ws.whatsappConversations) ws.whatsappConversations = [];
   let conv = ws.whatsappConversations.find(
     (c) => c.phoneNumber === parsed.data.phoneNumber

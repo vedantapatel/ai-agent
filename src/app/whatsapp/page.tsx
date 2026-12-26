@@ -15,12 +15,15 @@ import {
   CustomerRecord,
   WhatsAppConversationRecord,
   WhatsAppMessageRecord,
+  WhatsAppProcessingLogRecord,
 } from "@/lib/types";
 
 export default function WhatsAppInboxPage() {
   const [conversations, setConversations] = useState<WhatsAppConversationRecord[]>([]);
   const [messages, setMessages] = useState<WhatsAppMessageRecord[]>([]);
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
+  const [globalAutoReply, setGlobalAutoReply] = useState(true);
+  const [processingLogs, setProcessingLogs] = useState<WhatsAppProcessingLogRecord[]>([]);
   const [connection, setConnection] = useState<{
     connected: boolean;
     verifiedName?: string;
@@ -43,6 +46,8 @@ export default function WhatsAppInboxPage() {
       setConversations(data.conversations || []);
       setMessages(data.messages || []);
       setCustomers(data.customers || []);
+      setGlobalAutoReply(data.globalAutoReply ?? true);
+      setProcessingLogs(data.processingLogs || []);
       setConnection(data.connection || null);
       if (!activePhone && data.conversations?.length > 0) {
         setActivePhone(data.conversations[0].phoneNumber);
@@ -52,7 +57,20 @@ export default function WhatsAppInboxPage() {
 
   useEffect(() => {
     loadInbox();
+    const timer = setInterval(loadInbox, 5000);
+    return () => clearInterval(timer);
   }, [loadInbox]);
+
+  const toggleGlobalAutoReply = async () => {
+    const next = !globalAutoReply;
+    setGlobalAutoReply(next);
+    await fetch("/api/whatsapp/inbox", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ globalAutoReply: next }),
+    });
+    await loadInbox();
+  };
 
   const activeConv = conversations.find((c) => c.phoneNumber === activePhone);
   const threadMessages = messages
@@ -123,6 +141,18 @@ export default function WhatsAppInboxPage() {
               ? `Meta WhatsApp Connected: ${connection.verifiedName || "Verified"} (${connection.displayPhoneNumber || ""})`
               : `WhatsApp Cloud API Disconnected: ${connection.error}`}
           </span>
+          <button
+            type="button"
+            onClick={toggleGlobalAutoReply}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg font-semibold border transition ${
+              globalAutoReply
+                ? "bg-emerald-600 text-white border-emerald-600"
+                : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700"
+            }`}
+          >
+            <Bot size={13} />
+            Global AI Auto-Reply: {globalAutoReply ? "ON" : "OFF"}
+          </button>
         </div>
       )}
 
@@ -361,6 +391,37 @@ export default function WhatsAppInboxPage() {
               </div>
             </div>
           )}
+
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+            <h4 className="font-semibold text-xs mb-2">AI Processing Stages</h4>
+            <div className="space-y-2 max-h-64 overflow-y-auto">
+              {processingLogs
+                .filter((l) => !activePhone || l.phoneNumber === activePhone)
+                .slice(0, 12)
+                .map((log) => (
+                  <div
+                    key={log.id}
+                    className={`p-2 rounded-lg text-[11px] border ${
+                      log.stage === "processing_failed"
+                        ? "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900 text-red-700 dark:text-red-300"
+                        : log.stage === "reply_sent"
+                        ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300"
+                        : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
+                    }`}
+                  >
+                    <div className="font-semibold uppercase tracking-wide text-[10px]">
+                      {log.stage.replace(/_/g, " ")}
+                    </div>
+                    <div className="mt-0.5 break-words">{log.detail}</div>
+                  </div>
+                ))}
+              {processingLogs.filter((l) => !activePhone || l.phoneNumber === activePhone).length === 0 && (
+                <p className="text-[11px] text-slate-400">
+                  No AI processing events yet for this conversation.
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </AppShell>

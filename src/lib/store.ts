@@ -23,6 +23,7 @@ import {
   UserProfile,
   WhatsAppConversationRecord,
   WhatsAppMessageRecord,
+  WhatsAppProcessingLogRecord,
   WhatsAppTemplateRecord,
 } from "./types";
 import type { WhatsAppApprovalItem } from "./whatsapp";
@@ -52,6 +53,8 @@ interface UserWorkspace {
   products?: ProductRecord[];
   whatsappTemplates?: WhatsAppTemplateRecord[];
   processedWebhookIds?: string[];
+  whatsappGlobalAutoReply?: boolean;
+  whatsappProcessingLogs?: WhatsAppProcessingLogRecord[];
 }
 
 interface DatabaseSchema {

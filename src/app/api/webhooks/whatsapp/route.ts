@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { getMainUser, getWorkspace, saveWorkspace } from "@/lib/store";
+import { processIncomingWhatsAppMessage } from "@/lib/whatsapp-ai";
 
 export async function GET(req: NextRequest) {
   const mode = req.nextUrl.searchParams.get("hub.mode");
@@ -74,6 +75,13 @@ export async function POST(req: NextRequest) {
   if (!ws.processedWebhookIds) ws.processedWebhookIds = [];
   if (!ws.whatsappMessages) ws.whatsappMessages = [];
   if (!ws.whatsappConversations) ws.whatsappConversations = [];
+  const globalAutoReply = ws.whatsappGlobalAutoReply ?? true;
+  const inboundToProcess: Array<{
+    phoneNumber: string;
+    customerName: string;
+    messageBody: string;
+    metaMessageId: string;
+  }> = [];
 
   for (const entry of payload.entry || []) {
     for (const change of entry.changes || []) {
@@ -126,12 +134,19 @@ export async function POST(req: NextRequest) {
           ws.whatsappConversations.unshift({
             phoneNumber: msg.from,
             customerName: contactName,
-            aiEnabled: !requestsHuman,
+            aiEnabled: globalAutoReply && !requestsHuman,
             humanHandoff: requestsHuman,
             lastMessageAt: now,
             lastMessagePreview: bodyText,
           });
         }
+
+        inboundToProcess.push({
+          phoneNumber: msg.from,
+          customerName: contactName,
+          messageBody: bodyText,
+          metaMessageId: msg.id,
+        });
       }
 
       for (const st of value.statuses || []) {
@@ -144,5 +159,17 @@ export async function POST(req: NextRequest) {
   }
 
   saveWorkspace(mainUser.id, ws);
-  return NextResponse.json({ received: true });
+
+  for (const item of inboundToProcess) {
+    await processIncomingWhatsAppMessage({
+      userId: mainUser.id,
+      ownerName: mainUser.name,
+      phoneNumber: item.phoneNumber,
+      customerName: item.customerName,
+      messageBody: item.messageBody,
+      metaMessageId: item.metaMessageId,
+    });
+  }
+
+  return NextResponse.json({ received: true, processed: inboundToProcess.length });
 }
