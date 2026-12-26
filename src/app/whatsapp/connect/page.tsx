@@ -98,38 +98,50 @@ export default function WhatsAppConnectPage() {
       }
     }, 15000);
 
+    const processLoginResponse = async (response: {
+      authResponse?: { code?: string };
+      status?: string;
+    }) => {
+      callbackFired = true;
+      clearTimeout(popupGuard);
+      const code = response?.authResponse?.code;
+      if (!code) {
+        setBusy(false);
+        setActionError(
+          "Meta Embedded Signup was cancelled or did not return an authorization code."
+        );
+        return;
+      }
+      try {
+        const res = await fetch("/api/whatsapp/connect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setActionError(data.error || "Failed to complete WhatsApp connection.");
+        } else {
+          await loadStatus();
+        }
+      } catch (err) {
+        setActionError(
+          err instanceof Error ? err.message : "Network error while saving connection."
+        );
+      } finally {
+        setBusy(false);
+      }
+    };
+
     try {
       window.FB.login(
-        async (response) => {
-          callbackFired = true;
-          clearTimeout(popupGuard);
-          const code = response?.authResponse?.code;
-          if (!code) {
+        function (response) {
+          void processLoginResponse(response).catch((err) => {
             setBusy(false);
             setActionError(
-              "Meta Embedded Signup was cancelled or did not return an authorization code."
+              err instanceof Error ? err.message : "Failed to process Meta signup response."
             );
-            return;
-          }
-          try {
-            const res = await fetch("/api/whatsapp/connect", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ code }),
-            });
-            const data = await res.json();
-            if (!res.ok) {
-              setActionError(data.error || "Failed to complete WhatsApp connection.");
-            } else {
-              await loadStatus();
-            }
-          } catch (err) {
-            setActionError(
-              err instanceof Error ? err.message : "Network error while saving connection."
-            );
-          } finally {
-            setBusy(false);
-          }
+          });
         },
         {
           config_id: configId,
