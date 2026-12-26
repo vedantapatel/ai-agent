@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   CheckCircle2,
   AlertTriangle,
@@ -10,6 +11,7 @@ import {
   MessageCircle,
   Clock,
   Webhook,
+  QrCode,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 
@@ -171,20 +173,31 @@ export default function IntegrationsPage() {
                 </div>
               )}
 
-              {testable && (
-                <button
-                  type="button"
-                  disabled={testingId === sec.id}
-                  onClick={() =>
-                    handleTest(sec.id as "gemini" | "supabase" | "whatsapp")
-                  }
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-white gradient-brand disabled:opacity-50"
-                >
-                  {testingId === sec.id
-                    ? "Testing Connection..."
-                    : "Test Connection"}
-                </button>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {testable && (
+                  <button
+                    type="button"
+                    disabled={testingId === sec.id}
+                    onClick={() =>
+                      handleTest(sec.id as "gemini" | "supabase" | "whatsapp")
+                    }
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-white gradient-brand disabled:opacity-50"
+                  >
+                    {testingId === sec.id
+                      ? "Testing Connection..."
+                      : "Test Connection"}
+                  </button>
+                )}
+                {sec.id === "whatsapp" && (
+                  <Link
+                    href="/whatsapp/connect"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    <QrCode size={14} />
+                    Connect via Official QR
+                  </Link>
+                )}
+              </div>
             </div>
           );
         })}
