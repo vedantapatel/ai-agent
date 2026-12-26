@@ -1,0 +1,247 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Script from "next/script";
+import {
+  CheckCircle2,
+  AlertCircle,
+  QrCode,
+  RefreshCw,
+  Unplug,
+  ShieldCheck,
+} from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+
+declare global {
+  interface Window {
+    FB?: {
+      init: (opts: {
+        appId: string;
+        autoLogAppEvents: boolean;
+        xfbml: boolean;
+        version: string;
+      }) => void;
+      login: (
+        cb: (res: { authResponse?: { code?: string } }) => void,
+        opts: Record<string, unknown>
+      ) => void;
+    };
+  }
+}
+
+export default function WhatsAppConnectPage() {
+  const [status, setStatus] = useState<{
+    state: string;
+    connected: boolean;
+    displayPhoneNumber: string;
+    verifiedName: string;
+    wabaId: string;
+    phoneNumberId: string;
+    lastWebhookAt: string | null;
+    error: string | null;
+    embeddedSignupConfigured: boolean;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
+
+  const metaAppId = process.env.NEXT_PUBLIC_META_APP_ID || "";
+  const configId = process.env.NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID || "";
+
+  const loadStatus = useCallback(async () => {
+    const res = await fetch("/api/whatsapp/connect");
+    if (res.ok) {
+      setStatus(await res.json());
+    }
+  }, []);
+
+  useEffect(() => {
+    loadStatus();
+  }, [loadStatus]);
+
+  const handleConnect = () => {
+    setActionError("");
+    if (!metaAppId || !configId) {
+      setActionError(
+        "Meta Embedded Signup is not configured. Set NEXT_PUBLIC_META_APP_ID and NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID in your environment."
+      );
+      return;
+    }
+    if (!window.FB) {
+      setActionError("Facebook SDK is still loading. Please try again in a moment.");
+      return;
+    }
+
+    setBusy(true);
+    window.FB.login(
+      async (response) => {
+        const code = response?.authResponse?.code;
+        if (!code) {
+          setBusy(false);
+          setActionError("Meta Embedded Signup was cancelled or did not return an authorization code.");
+          return;
+        }
+        try {
+          const res = await fetch("/api/whatsapp/connect", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            setActionError(data.error || "Failed to complete WhatsApp connection.");
+          } else {
+            await loadStatus();
+          }
+        } finally {
+          setBusy(false);
+        }
+      },
+      {
+        config_id: configId,
+        response_type: "code",
+        override_default_response_type: true,
+        extras: {
+          setup: {},
+          featureType: "whatsapp_business_app_onboarding",
+          sessionInfoVersion: "3",
+        },
+      }
+    );
+  };
+
+  const handleDisconnect = async () => {
+    setBusy(true);
+    setActionError("");
+    try {
+      await fetch("/api/whatsapp/connect", { method: "DELETE" });
+      await loadStatus();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AppShell title="WhatsApp Business Connection">
+      {metaAppId && (
+        <Script
+          src="https://connect.facebook.net/en_US/sdk.js"
+          strategy="afterInteractive"
+          onLoad={() => {
+            window.FB?.init({
+              appId: metaAppId,
+              autoLogAppEvents: true,
+              xfbml: true,
+              version: "v22.0",
+            });
+          }}
+        />
+      )}
+
+      <div className="max-w-3xl space-y-5">
+        <div className="rounded-2xl bg-white dark:bg-[#131622] border border-slate-200/80 dark:border-slate-800 p-6 space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div>
+              <h2 className="text-lg font-bold">Official Meta WhatsApp Cloud API</h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Connect via Meta Embedded Signup & Coexistence QR onboarding.
+              </p>
+            </div>
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
+                status?.connected
+                  ? "bg-emerald-100 text-emerald-700"
+                  : "bg-amber-100 text-amber-800"
+              }`}
+            >
+              {status?.connected ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
+              {status?.state || "Checking..."}
+            </span>
+          </div>
+
+          {actionError && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+              {actionError}
+            </div>
+          )}
+
+          {status?.error && !status.connected && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+              Connection Health: {status.error}
+            </div>
+          )}
+
+          <div className="grid sm:grid-cols-2 gap-3 text-xs pt-2">
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900">
+              <div className="text-slate-400">Business Phone Number</div>
+              <div className="font-semibold mt-0.5">
+                {status?.displayPhoneNumber || "Not linked"}
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900">
+              <div className="text-slate-400">Verified Business Name</div>
+              <div className="font-semibold mt-0.5">
+                {status?.verifiedName || "—"}
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900">
+              <div className="text-slate-400">WABA ID / Phone Number ID</div>
+              <div className="font-mono text-[11px] mt-0.5">
+                {status?.wabaId || "—"} / {status?.phoneNumberId || "—"}
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900">
+              <div className="text-slate-400">Last Webhook Received</div>
+              <div className="font-semibold mt-0.5">
+                {status?.lastWebhookAt
+                  ? new Date(status.lastWebhookAt).toLocaleString()
+                  : "No inbound webhooks yet"}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-3 pt-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleConnect}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-white gradient-brand disabled:opacity-60"
+            >
+              <QrCode size={15} />
+              {status?.connected ? "Reconnect WhatsApp Business" : "Connect WhatsApp Business"}
+            </button>
+
+            <button
+              type="button"
+              disabled={busy}
+              onClick={loadStatus}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700"
+            >
+              <RefreshCw size={14} />
+              Verify Connection
+            </button>
+
+            {status?.connected && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleDisconnect}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border border-red-200 text-red-600"
+              >
+                <Unplug size={14} />
+                Disconnect
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-white dark:bg-[#131622] border border-slate-200/80 dark:border-slate-800 p-5 text-xs text-slate-500 flex items-start gap-3">
+          <ShieldCheck size={18} className="text-emerald-600 shrink-0 mt-0.5" />
+          <div>
+            All OAuth tokens are exchanged server-side and encrypted at rest. Coexistence QR
+            verification is handled exclusively inside Meta&apos;s official Embedded Signup popup.
+          </div>
+        </div>
+      </div>
+    </AppShell>
+  );
+}
