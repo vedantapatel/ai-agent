@@ -101,17 +101,30 @@ export async function POST(req: NextRequest) {
   tokenUrl.searchParams.set("code", parsed.data.code);
 
   const tokenRes = await fetch(tokenUrl.toString(), { cache: "no-store" });
-  const tokenJson = (await tokenRes.json().catch(() => ({}))) as {
+  const tokenRaw = await tokenRes.text();
+  let tokenJson: {
     access_token?: string;
     error?: { message?: string };
-  };
+  } = {};
+  if (tokenRaw.trim()) {
+    try {
+      tokenJson = JSON.parse(tokenRaw);
+    } catch {
+      return NextResponse.json(
+        {
+          error: `Meta OAuth returned non-JSON response (HTTP ${tokenRes.status}).`,
+        },
+        { status: 502 }
+      );
+    }
+  }
 
   if (!tokenRes.ok || !tokenJson.access_token) {
     return NextResponse.json(
       {
         error:
           tokenJson.error?.message ||
-          "Meta OAuth token exchange failed. Check META_APP_ID and META_APP_SECRET.",
+          `Meta OAuth token exchange failed (HTTP ${tokenRes.status}). Check META_APP_ID and META_APP_SECRET.`,
       },
       { status: 400 }
     );

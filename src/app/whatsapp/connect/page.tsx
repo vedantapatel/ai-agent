@@ -33,10 +33,33 @@ export default function WhatsAppConnectPage() {
   const metaAppId = process.env.NEXT_PUBLIC_META_APP_ID || "";
   const configId = process.env.NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID || "";
 
+  const safeReadJson = async <T,>(
+    res: Response
+  ): Promise<{ data: T | null; errorText: string }> => {
+    const raw = await res.text();
+    if (!raw.trim()) {
+      return {
+        data: null,
+        errorText: res.ok ? "" : `Server returned an empty response (HTTP ${res.status}).`,
+      };
+    }
+    try {
+      return { data: JSON.parse(raw) as T, errorText: "" };
+    } catch {
+      return {
+        data: null,
+        errorText: `Invalid server response (HTTP ${res.status}): ${raw.slice(0, 160)}`,
+      };
+    }
+  };
+
   const loadStatus = useCallback(async () => {
     const res = await fetch("/api/whatsapp/connect");
-    if (res.ok) {
-      setStatus(await res.json());
+    const { data, errorText } = await safeReadJson<typeof status>(res);
+    if (res.ok && data) {
+      setStatus(data);
+    } else if (errorText) {
+      setActionError(errorText);
     }
   }, []);
 
@@ -118,9 +141,11 @@ export default function WhatsAppConnectPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ code }),
         });
-        const data = await res.json();
+        const { data, errorText } = await safeReadJson<{ error?: string }>(res);
         if (!res.ok) {
-          setActionError(data.error || "Failed to complete WhatsApp connection.");
+          setActionError(
+            data?.error || errorText || `Failed to complete WhatsApp connection (HTTP ${res.status}).`
+          );
         } else {
           await loadStatus();
         }
